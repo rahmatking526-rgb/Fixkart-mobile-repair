@@ -1,12 +1,26 @@
 // Shared helpers and components: API, routing, app context, icons, form fields.
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 
+const UNAVAILABLE = 'This feature is not available right now. Please try again later.';
+const fail = (message, status) => { throw Object.assign(new Error(message), { status }); };
+
 export async function api(url, body, method) {
-  const r = await fetch(url, { method: method || (body ? 'POST' : 'GET'), headers: body || method ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : method ? '{}' : undefined });
-  const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(data.error || 'Something went wrong'), { status: r.status });
+  let r;
+  try {
+    r = await fetch(url, { method: method || (body ? 'POST' : 'GET'), headers: body || method ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : method ? '{}' : undefined });
+  } catch {
+    fail('Could not connect. Please check your internet connection and try again.', 0);
+  }
+  // Static hosts answer missing API routes with an HTML page (404, or 200 for SPA fallbacks), so only trust JSON.
+  const json = (r.headers.get('content-type') || '').includes('json');
+  const data = json ? await r.json().catch(() => null) : null;
+  if (!r.ok) fail(data?.error || (r.status === 404 ? UNAVAILABLE : 'Something went wrong. Please try again.'), r.status);
+  if (data === null) fail(UNAVAILABLE, 404);
   return data;
 }
+
+/** Like api(), but resolves to `fallback` on any error so the page can keep rendering. */
+export const apiOr = (url, fallback) => api(url).catch(e => { console.warn(`${url} unavailable (${e.status ?? 'error'}): using default data`); return fallback; });
 
 /** Load data for a URL; reload() refetches. */
 export function useLoad(url, every) {

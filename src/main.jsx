@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client';
-import { useEffect, useState } from 'react';
-import { api, Ctx, Link, Icon, Spinner, go, useApp } from './ui.jsx';
+import { Component, useEffect, useState } from 'react';
+import { api, apiOr, Ctx, Link, Icon, Spinner, go, useApp } from './ui.jsx';
+import { normalizeSite, normalizeCart, normalizeWishlist } from './defaults.js';
 import { Home, About, Contact, Faq, Policy } from './pages/site.jsx';
 import { Repair, Confirmation, Track } from './pages/repair.jsx';
 import { Shop, Product, Wishlist, Cart, Checkout, Order, MyOrders } from './pages/shop.jsx';
@@ -41,36 +42,49 @@ function Footer() {
   </div><p className="copy">© {new Date().getFullYear()} {b.name}</p></footer>;
 }
 
+/** Keeps a rendering error inside one page from taking down the whole site. */
+class PageBoundary extends Component {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(e) { console.error(e); }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return <div className="wrap section center"><h1>This page could not be loaded</h1><p>Please try again in a moment.</p><div className="row" style={{ justifyContent: 'center' }}><button className="btn" onClick={() => this.setState({ failed: false })}>Try again</button><Link className="btn ghost dk" to="/">Go home</Link></div></div>;
+  }
+}
+
 function App() {
   const [path, setPath] = useState(location.pathname);
-  const [site, setSite] = useState(), [error, setError] = useState('');
+  const [site, setSite] = useState();
   const [cart, setCart] = useState(), [wish, setWish] = useState([]), [toast, setToast] = useState(null);
   const say = (text, bad) => { setToast({ text, bad }); setTimeout(() => setToast(null), 3500); };
+  // Each request falls back to default data on its own, so one missing endpoint never blocks the whole site.
   const reload = async () => {
-    const [s, c, w] = await Promise.all([api('/api/site'), api('/api/cart'), api('/api/wishlist')]);
-    setSite(s); setCart(c); setWish(w.map(p => p.id));
-    document.title = `${s.business.name} | ${s.business.tagline}`;
+    const [s, c, w] = await Promise.all([apiOr('/api/site', null), apiOr('/api/cart', null), apiOr('/api/wishlist', [])]);
+    const next = normalizeSite(s);
+    setSite(next); setCart(normalizeCart(c)); setWish(normalizeWishlist(w).map(p => p.id));
+    document.title = `${next.business.name} | ${next.business.tagline}`;
   };
   useEffect(() => {
     const pop = () => setPath(location.pathname);
     addEventListener('popstate', pop);
-    reload().catch(e => setError(e.message));
+    reload().catch(e => { console.error(e); setSite(normalizeSite(null)); setCart(normalizeCart(null)); });
     return () => removeEventListener('popstate', pop);
   }, []);
 
-  if (error) return <div className="boot"><p>{error}</p><button className="btn" onClick={() => location.reload()}>Retry</button></div>;
   if (!site) return <Spinner />;
 
+  const updateCart = c => setCart(normalizeCart(c));
   const add = async (id, qty = 1, buy = false) => {
-    try { setCart(await api('/api/cart', { product_id: id, qty, add: true })); buy ? go('/checkout') : say('Added to cart'); }
+    try { updateCart(await api('/api/cart', { product_id: id, qty, add: true })); buy ? go('/checkout') : say('Added to cart'); }
     catch (e) { say(e.message, true); }
   };
-  const toggleWish = async id => { try { setWish((await api('/api/wishlist', { product_id: id })).map(p => p.id)); } catch (e) { say(e.message, true); } };
-  const ctx = { site, reload, cart, setCart, add, wish, toggleWish, say, path, count: cart?.items.reduce((s, i) => s + i.qty, 0) || 0 };
+  const toggleWish = async id => { try { setWish(normalizeWishlist(await api('/api/wishlist', { product_id: id })).map(p => p.id)); } catch (e) { say(e.message, true); } };
+  const ctx = { site, reload, cart, setCart: updateCart, add, wish, toggleWish, say, path, count: (cart?.items || []).reduce((s, i) => s + (Number(i.qty) || 0), 0) };
 
   const [, first, second] = path.split('/');
   let page;
-  if (first === 'admin') return <Ctx.Provider value={ctx}><Admin />{toast && <div className={'toast' + (toast.bad ? ' bad' : '')}>{toast.text}</div>}</Ctx.Provider>;
+  if (first === 'admin') return <Ctx.Provider value={ctx}><PageBoundary><Admin /></PageBoundary>{toast && <div className={'toast' + (toast.bad ? ' bad' : '')}>{toast.text}</div>}</Ctx.Provider>;
   if (first === 'product') page = <Product key={second} id={second} />;
   else if (first === 'order') page = <Order key={second} code={second} />;
   else if (first === 'booking') page = <Confirmation key={second} code={second} />;
@@ -79,7 +93,7 @@ function App() {
 
   return <Ctx.Provider value={ctx}>
     <Header path={path} />
-    <main key={path} className="page">{page}</main>
+    <main key={path} className="page"><PageBoundary>{page}</PageBoundary></main>
     <Footer />
     {toast && <div className={'toast' + (toast.bad ? ' bad' : '')} role="status">{toast.text}</div>}
   </Ctx.Provider>;

@@ -1,0 +1,16 @@
+[build]
+  # Rebuild public/app.js from src/ on every deploy so frontend fixes always ship.
+  command = "npm run build"
+  publish = "public"
+
+# There is no backend on this host: keep missing API routes as real 404s (the app falls back to default data).
+[[redirects]]
+  from = "/api/*"
+  to = "/index.html"
+  status = 404
+
+# Client-side routes (/repair, /cart, /product/1, ...) are handled by the React app.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
