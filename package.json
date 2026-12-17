@@ -1,0 +1,1 @@
+{"name":"mobile-repair-store","private":true,"type":"module","engines":{"node":">=22.13"},"scripts":{"start":"node --env-file-if-exists=.env server/index.js","build":"node build.js","test":"node test/e2e.mjs"},"devDependencies":{"esbuild":"^0.25.0","react":"^19.2.0","react-dom":"^19.2.0"}}
