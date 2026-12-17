@@ -1,6 +1,7 @@
 // Store, product page, wishlist, cart, checkout and order pages.
 import { useEffect, useState } from 'react';
 import { api, useApp, useLoad, useForm, useAction, go, Link, Icon, Field, Err, Spinner, Head, PageHero, Status, Reveal, rs, when, nice } from '../ui.jsx';
+import { normalizeWishlist } from '../defaults.js';
 
 function Card({ p }) {
   const { add, wish, toggleWish } = useApp();
@@ -68,8 +69,10 @@ export function Product({ id }) {
 
 export function Wishlist() {
   const { wish } = useApp();
-  const { data, reload } = useLoad('/api/wishlist');
+  const { data: raw, error, reload } = useLoad('/api/wishlist');
   useEffect(() => { reload(); }, [wish.length]);
+  // If the wishlist cannot be loaded, show it as empty rather than spinning forever.
+  const data = raw ? normalizeWishlist(raw) : error ? [] : null;
   return <><PageHero title="Wishlist" /><section className="section wrap">{!data ? <Spinner /> : data.length ? <div className="grid four">{data.map(p => <Card key={p.id} p={p} />)}</div> : <p className="empty">Your wishlist is empty. <Link to="/accessories">Browse accessories</Link></p>}</section></>;
 }
 
